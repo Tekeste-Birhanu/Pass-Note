@@ -1,0 +1,23 @@
+{
+  "name": "passnote",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev --workspace=@passnote/client",
+    "dev:server": "npm run dev --workspace=@passnote/server",
+    "build": "npm run build --workspace=@passnote/server && npm run build --workspace=@passnote/client",
+    "typecheck": "npm run typecheck --workspace=@passnote/server && npm run typecheck --workspace=@passnote/client"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

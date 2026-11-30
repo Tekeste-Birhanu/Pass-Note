@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-passnote}
+      POSTGRES_USER: ${POSTGRES_USER:-passnote}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-passnote} -d ${POSTGRES_DB:-passnote}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      CLIENT_ORIGIN: http://localhost:${WEB_PORT:-5173}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-passnote}:${POSTGRES_PASSWORD:-change-this-local-password}@db:5432/${POSTGRES_DB:-passnote}?schema=public
+    ports:
+      - "${SERVER_PORT:-3001}:3000"
+    volumes:
+      - ./server:/app/server
+      - /app/node_modules
+      - /app/server/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      VITE_SERVER_URL: http://localhost:${SERVER_PORT:-3001}
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      - ./client:/app/client
+      - /app/node_modules
+      - /app/client/node_modules
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
