@@ -1,18 +1,55 @@
+import { useCallback, useState } from "react";
+import HomeScreen from "./components/HomeScreen";
+import RoomScreen from "./components/RoomScreen";
+import { createRoom as createRoomRequest } from "./lib/api";
+
 export default function App() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900">
-      <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-sm font-semibold tracking-wide text-indigo-600">PASSNOTE</p>
-        <h1 className="mt-3 text-3xl font-semibold">Text, together.</h1>
-        <p className="mt-3 leading-7 text-slate-600">
-          Your temporary text-sharing room will be here. Create a room or join
-          one with a code to share text between devices.
-        </p>
-        <div className="mt-7 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-          Project setup is ready. Room creation and live editing are the next
-          step.
-        </div>
-      </section>
-    </main>
+  const [roomCode, setRoomCode] = useState<string | null>(() => {
+    const code = new URLSearchParams(window.location.search).get("room");
+    return code && /^[A-Za-z0-9]{6}$/.test(code) ? code.toUpperCase() : null;
+  });
+  const [busy, setBusy] = useState(false);
+  const [homeError, setHomeError] = useState("");
+
+  const leaveRoom = useCallback((message = "") => {
+    window.history.replaceState({}, "", window.location.pathname);
+    setRoomCode(null);
+    setHomeError(message);
+  }, []);
+
+  async function handleCreateRoom() {
+    setBusy(true);
+    setHomeError("");
+
+    try {
+      const room = await createRoomRequest();
+      window.history.replaceState({}, "", `?room=${room.code}`);
+      setRoomCode(room.code);
+    } catch (error) {
+      setHomeError(
+        error instanceof Error
+          ? error.message
+          : "Could not create a room. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleJoinRoom(code: string) {
+    setHomeError("");
+    window.history.replaceState({}, "", `?room=${code}`);
+    setRoomCode(code);
+  }
+
+  return roomCode ? (
+    <RoomScreen key={roomCode} code={roomCode} onGoHome={leaveRoom} />
+  ) : (
+    <HomeScreen
+      onCreate={handleCreateRoom}
+      onJoin={handleJoinRoom}
+      busy={busy}
+      error={homeError}
+    />
   );
 }

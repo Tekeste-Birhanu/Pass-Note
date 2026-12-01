@@ -28,19 +28,19 @@ PassNote is a temporary text-sharing app. Create a room, share its code, and edi
 - Docker Desktop with Docker Compose for the full app.
 - Node.js 24 and npm 11 if running the frontend or backend directly on your machine.
 
-This is a learning project focused on Docker and real-time updates with Socket.IO. See [PRD.md](PRD.md) for product requirements and [ARCHITECTURE.md](ARCHITECTURE.md) for the planned architecture.
+This is a learning project focused on Docker and real-time updates with Socket.IO. See [PRD.md](PRD.md) for product requirements, [ARCHITECTURE.md](ARCHITECTURE.md) for the planned architecture, [DOCKER_LEARNING.md](DOCKER_LEARNING.md) for Docker concepts, and [SOCKETIO_LEARNING.md](SOCKETIO_LEARNING.md) for the real-time event flow.
 
 ## Status
 
-Initial project scaffold. The room-sharing interface and live room behavior are the next implementation steps.
+The MVP room-sharing flow is implemented: rooms persist in PostgreSQL, and Socket.IO syncs text between connected devices.
 
 ## Run locally with Docker
 
-1. Copy `.env.example` to `.env`.
+1. If `.env` does not already exist, copy `.env.example` to `.env` so you keep any local settings you have already configured.
 2. Run `docker compose up --build` from the project root.
 3. Open [http://localhost:5173](http://localhost:5173).
 
-The frontend is at port 5173, the API and Socket.IO server at port 3001, and PostgreSQL at port 5432. Docker Compose applies the initial database migration when the backend starts.
+The frontend uses port 5173 by default; the API and Socket.IO server use port 3001, and PostgreSQL uses port 5432. Local `.env` settings can change these ports. Docker Compose applies database migrations when the backend starts. To join from another device on the same Wi-Fi, open the frontend using this computer's local network IP address and share the room code.
 
 ## Common commands
 
@@ -51,5 +51,7 @@ The frontend is at port 5173, the API and Socket.IO server at port 3001, and Pos
 - `npm run typecheck` — type-check both apps.
 - `docker compose up --build` — start the full app and database.
 - `docker compose down` — stop the services; the PostgreSQL volume is kept.
+
+Rooms expire after 24 hours. The backend checks expiration when a device joins or edits; a background cleanup removes expired rooms and notifies connected devices.
 
 Vitest is installed for the test suite; tests will be added as features are implemented.

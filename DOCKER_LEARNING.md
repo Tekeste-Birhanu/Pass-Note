@@ -6,8 +6,8 @@ This guide explains the Docker setup used by PassNote, what happens when the app
 
 PassNote has three parts that need to run together:
 
-1. The **web** app shows the page in a browser.
-2. The **server** handles requests and will later handle live Socket.IO updates.
+1. The **web** app shows the page in a browser and syncs edits through Socket.IO.
+2. The **server** creates rooms, checks expiration, saves text, and sends live updates.
 3. The **database** stores room data in PostgreSQL.
 
 Docker lets each part run in its own container while Compose starts them as one project. Imagine a small workshop: each service has its own workstation, and Compose makes sure the workstations are ready and can communicate.
@@ -26,13 +26,13 @@ One image can be used to start more than one container, just as one recipe can p
 Make sure Docker Desktop is open and its engine has finished starting. From the project root, run:
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build
 ```
 
 The environment file provides local settings such as the database name and ports. The Compose file also has defaults, so the project can run with those defaults if a `.env` file is absent. Keep real secrets out of Git; `.env` is ignored by Git.
 
-Open **http://localhost:5173** to see the current page. It is a placeholder while the PassNote room features are being built.
+Open `http://localhost:<WEB_PORT>` to create a room or join an existing room by code. The example configuration uses port 5173; if your `.env` sets `WEB_PORT=5180`, open `http://localhost:5180` instead.
 
 ## What happens when Compose starts
 
@@ -61,19 +61,19 @@ The order matters. If the server starts before PostgreSQL can accept connections
 
 The port mapping in Compose has the form `computer:container`:
 
-| Service  | Mapping     | What it means                                                                    |
-| -------- | ----------- | -------------------------------------------------------------------------------- |
-| Web      | `5173:5173` | Browser requests to your computer's port 5173 reach Vite in the web container.   |
-| Server   | `3001:3000` | Your computer uses port 3001; Express listens on port 3000 inside its container. |
-| Database | `5432:5432` | PostgreSQL's port 5432 is published on your computer as 5432.                    |
+| Service | Mapping | What it means |
+| --- | --- | --- |
+| Web | `${WEB_PORT}:5173` | Your computer's web port reaches Vite on port 5173 inside the container. |
+| Server | `${SERVER_PORT}:3000` | Your computer's server port reaches Express on port 3000 inside the container. |
+| Database | `${POSTGRES_PORT}:5432` | Your computer's database port reaches PostgreSQL on port 5432 inside the container. |
 
-The browser is outside Docker, so it opens `http://localhost:5173` and the web app uses `http://localhost:3001` for the server. Inside Docker, the server connects to PostgreSQL at `db:5432`.
+The browser is outside Docker, so it opens `http://localhost:<WEB_PORT>` and the web app uses `http://localhost:<SERVER_PORT>` for the server. For example, if `.env` has `WEB_PORT=5180` and `SERVER_PORT=3001`, use `http://localhost:5180` for the app. Inside Docker, the server connects to PostgreSQL at `db:5432`.
 
 Why does the server use `db` instead of `localhost` for PostgreSQL? Inside a container, `localhost` means that same container. Compose provides DNS names for services, so the database container is reachable by the service name `db`.
 
 ```text
-Your browser -- localhost:5173 --> web container
-Your browser -- localhost:3001 --> server container
+Your browser -- localhost:<WEB_PORT> --> web container
+Your browser -- localhost:<SERVER_PORT> --> server container
                                       |
                                       +-- db:5432 --> PostgreSQL container
 ```
@@ -87,6 +87,17 @@ postgresql://...@db:5432/passnote
 ```
 
 The name `db` is not a public website or a special PostgreSQL feature. It is the service name in `compose.yaml`, resolved by Docker's network.
+
+## How the client code is organized
+
+The client source is split into components and helpers, but Docker still runs it as one `web` service:
+
+- `client/src/components/` contains the home screen, room screen, and wordmark.
+- `client/src/hooks/useRoom.ts` manages the Socket.IO connection and live room state.
+- `client/src/lib/` contains small helpers for API requests, configuration, and clipboard access.
+- `client/src/App.tsx` coordinates room creation and which screen is shown.
+
+More source files do not require more containers. The client Dockerfile packages the whole `client/` folder into the web image.
 
 ## Volumes: keeping data and sharing code
 
@@ -135,4 +146,4 @@ Use `docker compose up --build` after changing a Dockerfile, dependency list, or
 
 Docker currently runs the frontend, backend, and database together. It gives the project a repeatable environment and lets contributors practice images, containers, Compose, networking, volumes, environment variables, health checks, dependencies, and multi-stage builds.
 
-Docker does not create the room-sharing behavior. The current page is a placeholder; room creation, joining, and live text synchronization still need to be implemented in the app.
+Docker runs the app pieces; the room-sharing behavior is implemented by the application code in `client/` and `server/`.

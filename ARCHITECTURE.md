@@ -53,8 +53,14 @@ The browser is untrusted. The backend is responsible for room-code validation, e
 The repository keeps the frontend and backend directly under the project root:
 
 ```text
-client/   React and Vite frontend
-server/   Express API, Socket.IO, and Prisma database layer
+client/
+  src/
+    components/   Home and room screens, shared wordmark
+    hooks/        Room connection and live update behavior
+    lib/          API, clipboard, and app configuration helpers
+    types/        Shared room and Socket.IO event types
+    App.tsx       App navigation and room creation
+server/           Express API, Socket.IO, and Prisma database layer
 ```
 
 ## 6. Local runtime and Docker

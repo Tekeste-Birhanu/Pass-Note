@@ -34,6 +34,7 @@
 | F-04 | Synchronize changes | When one device changes the text, other connected devices in the room see the update in real time. |
 | F-05 | Reconnect to a room | When a device reconnects, it receives the latest text saved for that room, provided the room has not expired. |
 | F-06 | Expire rooms | The server rejects access to a room after its expiration time. Expired room data is deleted from PostgreSQL. |
+| F-07 | Copy shared text | A user can copy the current shared text to the clipboard with one click. |
 
 - **Business rules:**
   - Room codes are generated using cryptographically secure randomness and must be unique.
