@@ -40,7 +40,7 @@ The MVP room-sharing flow is implemented: rooms persist in PostgreSQL, and Socke
 2. Run `docker compose up --build` from the project root.
 3. Open [http://localhost:5173](http://localhost:5173).
 
-The frontend uses port 5173 by default; the API and Socket.IO server use port 3001, and PostgreSQL uses port 5432. Local `.env` settings can change these ports. Docker Compose applies database migrations when the backend starts. To join from another device on the same Wi-Fi, open the frontend using this computer's local network IP address and share the room code.
+The frontend uses port 5173 by default; the API and Socket.IO server use port 3001, and PostgreSQL uses port 5432. Local `.env` settings can change these ports. `CLIENT_ORIGINS` lists the exact frontend origins allowed to call the server; separate multiple origins with commas. Docker Compose applies database migrations when the backend starts. To join from another device on the same Wi-Fi, open the frontend using this computer's local network IP address and share the room code, and add that origin to `CLIENT_ORIGINS`.
 
 ## Common commands
 

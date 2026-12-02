@@ -1,6 +1,7 @@
 import "dotenv/config";
 import cors from "cors";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { randomInt } from "node:crypto";
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
@@ -11,6 +12,14 @@ const roomLifetimeMs = 24 * 60 * 60 * 1000;
 const roomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const roomCodeLength = 6;
 const maxTextLength = 100_000;
+const allowedOrigins = (process.env.CLIENT_ORIGINS ?? "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const socketRateLimits = {
+  join: { limit: 20, windowMs: 60 * 1000 },
+  update: { limit: 20, windowMs: 1000 },
+} as const;
 
 type RoomSnapshot = {
   code: string;
@@ -20,11 +29,13 @@ type RoomSnapshot = {
 
 type JoinRoomResponse =
   | { ok: true; room: RoomSnapshot }
-  | { ok: false; error: "ROOM_NOT_FOUND" | "ROOM_EXPIRED" | "SERVER_ERROR" };
+  | { ok: false; error: "ROOM_NOT_FOUND" | "ROOM_EXPIRED" | "SERVER_ERROR" | "RATE_LIMITED" };
 
 type UpdateRoomResponse =
   | { ok: true }
-  | { ok: false; error: "INVALID_TEXT" | "ROOM_EXPIRED" | "NOT_IN_ROOM" | "SERVER_ERROR" };
+  | { ok: false; error: "INVALID_TEXT" | "ROOM_EXPIRED" | "NOT_IN_ROOM" | "SERVER_ERROR" | "RATE_LIMITED" };
+
+type RateLimitBucket = { count: number; resetAt: number };
 
 interface ClientToServerEvents {
   "room:join": (
@@ -54,8 +65,18 @@ type PassNoteSocket = Socket<
 >;
 
 const app = express();
-app.use(cors());
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: "110kb" }));
+const createRoomLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many rooms created. Please wait and try again." },
+});
 
 app.get("/health", async (_request, response) => {
   try {
@@ -66,7 +87,7 @@ app.get("/health", async (_request, response) => {
   }
 });
 
-app.post("/api/rooms", async (_request, response) => {
+app.post("/api/rooms", createRoomLimiter, async (_request, response) => {
   const expiresAt = new Date(Date.now() + roomLifetimeMs);
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -95,7 +116,13 @@ app.post("/api/rooms", async (_request, response) => {
 const httpServer = createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(
   httpServer,
-  { cors: { origin: true } },
+  {
+    cors: { origin: allowedOrigins },
+    allowRequest: (request, callback) => {
+      const origin = request.headers.origin;
+      callback(null, !origin || allowedOrigins.includes(origin));
+    },
+  },
 );
 
 const roomUpdateQueues = new Map<string, Promise<unknown>>();
@@ -103,6 +130,15 @@ const roomUpdateQueues = new Map<string, Promise<unknown>>();
 io.on("connection", (socket: PassNoteSocket) => {
   socket.on("room:join", async ({ code }, acknowledge) => {
     try {
+      if (!checkRateLimit(
+        `socket-join:${getClientIp(socket)}`,
+        socketRateLimits.join.limit,
+        socketRateLimits.join.windowMs,
+      ).allowed) {
+        acknowledge({ ok: false, error: "RATE_LIMITED" });
+        return;
+      }
+
       const normalizedCode = normalizeRoomCode(code);
       if (!normalizedCode) {
         acknowledge({ ok: false, error: "ROOM_NOT_FOUND" });
@@ -141,6 +177,15 @@ io.on("connection", (socket: PassNoteSocket) => {
   });
 
   socket.on("room:update", async ({ code, text }, acknowledge) => {
+    if (!checkRateLimit(
+      `socket-update:${getClientIp(socket)}`,
+      socketRateLimits.update.limit,
+      socketRateLimits.update.windowMs,
+    ).allowed) {
+      acknowledge({ ok: false, error: "RATE_LIMITED" });
+      return;
+    }
+
     const normalizedCode = normalizeRoomCode(code);
 
     if (typeof text !== "string" || text.length > maxTextLength) {
@@ -237,6 +282,42 @@ function generateRoomCode() {
   ).join("");
 }
 
+function getClientIp(socket: PassNoteSocket) {
+  const forwardedFor = socket.handshake.headers["x-forwarded-for"];
+  if (process.env.NODE_ENV === "production" && forwardedFor) {
+    const firstAddress = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
+    const clientIp = firstAddress?.split(",")[0]?.trim();
+    if (clientIp) return clientIp;
+  }
+  return socket.handshake.address;
+}
+
+const rateLimitBuckets = new Map<string, RateLimitBucket>();
+
+function checkRateLimit(key: string, limit: number, windowMs: number) {
+  const now = Date.now();
+  const bucket = rateLimitBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  if (bucket.count >= limit) {
+    return { allowed: false, retryAfterSeconds: Math.ceil((bucket.resetAt - now) / 1000) };
+  }
+
+  bucket.count += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+const rateLimitCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of rateLimitBuckets) {
+    if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
+  }
+}, 60_000);
+rateLimitCleanup.unref();
+
 function normalizeRoomCode(code: unknown): string | null {
   if (typeof code !== "string") return null;
   const normalized = code.trim().toUpperCase();
@@ -257,6 +338,7 @@ httpServer.listen(port, "0.0.0.0", () => {
 
 async function shutdown() {
   clearInterval(cleanupTimer);
+  clearInterval(rateLimitCleanup);
   io.close();
   await prisma.$disconnect();
 }

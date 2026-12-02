@@ -32,6 +32,8 @@ export function useRoom(code: string, onUnavailable: (message: string) => void) 
             ? "This room has expired. Create a new room to keep sharing."
             : response.error === "SERVER_ERROR"
               ? "Could not load this room. Please try again."
+              : response.error === "RATE_LIMITED"
+                ? "Too many join attempts. Please wait and try again."
               : "We couldn’t find that room. Check the code and try again.";
           onUnavailable(message);
           return;
@@ -97,7 +99,11 @@ export function useRoom(code: string, onUnavailable: (message: string) => void) 
           setConnection("expired");
           onUnavailable("This room has expired. Create a new room to keep sharing.");
         } else {
-          setSaveState(response.error === "SERVER_ERROR" ? "error" : "offline");
+          setSaveState(
+            response.error === "SERVER_ERROR" || response.error === "RATE_LIMITED"
+              ? "error"
+              : "offline",
+          );
         }
       });
     }, 250);

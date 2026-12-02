@@ -25,6 +25,7 @@ services:
     environment:
       NODE_ENV: development
       PORT: 3000
+      CLIENT_ORIGINS: ${CLIENT_ORIGINS:-http://localhost:5173}
       DATABASE_URL: postgresql://${POSTGRES_USER:-passnote}:${POSTGRES_PASSWORD:-change-this-local-password}@db:5432/${POSTGRES_DB:-passnote}?schema=public
     ports:
       - "${SERVER_PORT:-3001}:3000"

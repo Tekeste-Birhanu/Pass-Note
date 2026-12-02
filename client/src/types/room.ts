@@ -6,11 +6,11 @@ export type Room = {
 
 export type JoinRoomResponse =
   | { ok: true; room: Room }
-  | { ok: false; error: "ROOM_NOT_FOUND" | "ROOM_EXPIRED" | "SERVER_ERROR" };
+  | { ok: false; error: "ROOM_NOT_FOUND" | "ROOM_EXPIRED" | "SERVER_ERROR" | "RATE_LIMITED" };
 
 export type UpdateRoomResponse =
   | { ok: true }
-  | { ok: false; error: "INVALID_TEXT" | "ROOM_EXPIRED" | "NOT_IN_ROOM" | "SERVER_ERROR" };
+  | { ok: false; error: "INVALID_TEXT" | "ROOM_EXPIRED" | "NOT_IN_ROOM" | "SERVER_ERROR" | "RATE_LIMITED" };
 
 export interface ServerEvents {
   "room:text": (payload: { text: string }) => void;

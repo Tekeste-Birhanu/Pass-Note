@@ -74,6 +74,7 @@ server/           Express API, Socket.IO, and Prisma database layer
 ## 7. Security
 
 - Treat all browser input, including room codes and text, as untrusted. The backend validates room operations and checks expiration before allowing access or updates.
+- Restrict HTTP and Socket.IO access to the exact frontend origins listed in `CLIENT_ORIGINS`. Room creation and socket join/update events have basic rate limits; these limits are in memory and apply to one server process.
 - Room codes are generated with cryptographically secure randomness and protected by a unique database constraint.
 - Use Prisma's parameterized database operations; do not build SQL queries by concatenating user input.
 - No accounts or passwords are part of the MVP. Room codes act as temporary access tokens, so they should not be exposed beyond the people sharing the room.

@@ -146,7 +146,7 @@ export default function RoomScreen({ code, onGoHome }: RoomScreenProps) {
               {saveState === "saving"
                 ? "Saving…"
                 : saveState === "error"
-                  ? "Couldn’t save. Try editing again."
+                  ? "Couldn’t save. Please wait, then try editing again."
                 : saveState === "offline"
                   ? "Waiting for connection"
                   : "Saved"}
